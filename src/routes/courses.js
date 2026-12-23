@@ -22,6 +22,7 @@ const {
   enrolUserInCourse
 } = require('../lib/courseBuilder');
 const { readJsonBody, sendJson, sendError } = require('../lib/http');
+const { ensureCourseAnimations } = require('../lib/courseAnimations');
 
 function computeCourseProgress(db, courseid, userid) {
   const row = db.prepare(`
@@ -191,6 +192,7 @@ async function handleCourseRoutes(req, res, pathname, urlObj, { db, user }) {
       if (user.persona === 'learner') {
         db.prepare("UPDATE mdl_user SET persona = 'tutor' WHERE id = ?").run(user.id);
       }
+      ensureCourseAnimations(db, { targetCourseId: id });
       return id;
     });
 
@@ -279,6 +281,10 @@ async function handleCourseRoutes(req, res, pathname, urlObj, { db, user }) {
       modules: modulesBySection.get(sec.id) || []
     }));
 
+    const courseAnim = db.prepare(
+      'SELECT id, title, theme, storyboard_json, video_url, duration_seconds FROM mdl_animations WHERE courseid = ? ORDER BY id DESC LIMIT 1'
+    ).get(courseId);
+
     return sendJson(res, 200, {
       course: {
         ...course,
@@ -287,7 +293,11 @@ async function handleCourseRoutes(req, res, pathname, urlObj, { db, user }) {
         canEdit,
         roles,
         progress,
-        requiresKey: Boolean(selfEnrol && selfEnrol.password)
+        requiresKey: Boolean(selfEnrol && selfEnrol.password),
+        animation: courseAnim ? {
+          ...courseAnim,
+          storyboard: JSON.parse(courseAnim.storyboard_json || '[]')
+        } : null
       },
       sections
     });

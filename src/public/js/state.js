@@ -19,6 +19,7 @@ export function parseHash() {
   if (parts[0] === 'aggregator') return { name: 'aggregator', params: {} };
   if (parts[0] === 'video-studio') return { name: 'video-studio', params: {} };
   if (parts[0] === 'animation-studio') return { name: 'animation-studio', params: {} };
+  if (parts[0] === 'editor') return { name: 'editor', params: {} };
   if (parts[0] === 'live') return { name: 'live', params: { sessionId: parts[1] ? Number(parts[1]) : null } };
   if (parts[0] === 'marketing') return { name: 'marketing', params: {} };
   if (parts[0] === 'calendar') return { name: 'calendar', params: {} };

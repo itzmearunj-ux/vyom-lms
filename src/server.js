@@ -23,6 +23,7 @@ const { handleLiveRoutes } = require('./routes/live');
 const { handleMarketingRoutes } = require('./routes/marketing');
 const { handleChatbotRoutes } = require('./routes/chatbot');
 const { handleAnimationRoutes } = require('./routes/animation');
+const { handleEditorRoutes } = require('./routes/editor');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -108,6 +109,7 @@ function createServer(db) {
         if (await handleMarketingRoutes(req, res, pathname, ctx) !== false) return;
         if (await handleChatbotRoutes(req, res, pathname, urlObj, ctx) !== false) return;
         if (await handleAnimationRoutes(req, res, pathname, ctx) !== false) return;
+        if (await handleEditorRoutes(req, res, pathname, ctx) !== false) return;
 
         sendError(res, 404, `API endpoint not found: ${req.method} ${pathname}`);
         return;

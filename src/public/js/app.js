@@ -11,6 +11,7 @@ import { renderAdminView } from './views/admin.js';
 import { renderAggregatorView } from './views/aggregator.js';
 import { renderVideoStudioView } from './views/videoStudio.js';
 import { renderAnimationStudioView } from './views/animationStudio.js';
+import { renderEditorView } from './views/editor.js';
 import { renderLiveView } from './views/live.js';
 import { renderMarketingView } from './views/marketing.js';
 import { mountChatbot } from './chatbot.js';
@@ -45,6 +46,7 @@ function renderTopbar(appEl) {
       <nav class="nav-links">
         <button class="nav-link ${route.name === 'catalog' ? 'active' : ''}" data-nav="#/catalog">Courses ▾</button>
         <button class="nav-link ${route.name === 'aggregator' ? 'active' : ''}" data-nav="#/aggregator">Aggregator</button>
+        <button class="nav-link ${route.name === 'editor' ? 'active' : ''}" data-nav="#/editor">Editor</button>
         <button class="nav-link ${route.name === 'animation-studio' ? 'active' : ''}" data-nav="#/animation-studio">Studio</button>
         <button class="nav-link ${route.name === 'live' ? 'active' : ''}" data-nav="#/live">Live Classes</button>
         ${store.user ? `
@@ -178,6 +180,8 @@ async function renderApp() {
     await renderVideoStudioView(main);
   } else if (name === 'animation-studio') {
     await renderAnimationStudioView(main);
+  } else if (name === 'editor') {
+    await renderEditorView(main);
   } else if (name === 'live') {
     await renderLiveView(main, params.sessionId);
   } else if (name === 'marketing') {

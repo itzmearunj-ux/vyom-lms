@@ -191,9 +191,15 @@ async function handleActivityRoutes(req, res, pathname, { db, user }) {
     const prevCm = curIdx > 0 ? orderedCms[curIdx - 1].cmId : null;
     const nextCm = curIdx >= 0 && curIdx < orderedCms.length - 1 ? orderedCms[curIdx + 1].cmId : null;
 
+    const draftRow = db.prepare(
+      'SELECT state_json, updated_at FROM mdl_activity_drafts WHERE userid = ? AND cmid = ?'
+    ).get(user.id, cmId);
+    const draft = draftRow ? JSON.parse(draftRow.state_json || '{}') : {};
+
     return sendJson(res, 200, {
       activity: { ...cm, canEdit, prevCm, nextCm },
-      data
+      data,
+      draft
     });
   }
 
@@ -330,18 +336,52 @@ async function handleActivityRoutes(req, res, pathname, { db, user }) {
     });
   }
 
-  const compMatch = pathname.match(/^\/api\/activities\/(\d+)\/completion$/);
-  if (req.method === 'POST' && compMatch) {
+  const draftMatch = pathname.match(/^\/api\/activities\/(\d+)\/draft$/);
+  if (req.method === 'PUT' && draftMatch) {
     if (!user) return sendError(res, 401, 'Authentication required.');
-    const cmId = Number(compMatch[1]);
+    const cmId = Number(draftMatch[1]);
     const cm = db.prepare('SELECT id, course FROM mdl_course_modules WHERE id = ?').get(cmId);
     if (!cm) return sendError(res, 404, 'Activity not found.');
     if (!canAccessCourse(db, user, cm.course)) return sendError(res, 403, 'Not enrolled.');
 
     const body = await readJsonBody(req);
-    const completed = body.completed ? 1 : 0;
-    markCompletion(db, { cmId, userid: user.id, state: completed });
-    return sendJson(res, 200, { ok: true, completionstate: completed });
+    const existing = db.prepare('SELECT state_json FROM mdl_activity_drafts WHERE userid = ? AND cmid = ?').get(user.id, cmId);
+    const merged = {
+      ...(existing ? JSON.parse(existing.state_json || '{}') : {}),
+      ...(body.state && typeof body.state === 'object' ? body.state : body)
+    };
+    db.prepare(`
+      INSERT INTO mdl_activity_drafts (userid, cmid, state_json, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(userid, cmid) DO UPDATE SET
+        state_json = excluded.state_json,
+        updated_at = excluded.updated_at
+    `).run(user.id, cmId, JSON.stringify(merged), Date.now());
+    return sendJson(res, 200, { ok: true, draft: merged });
+  }
+
+  const compMatch = pathname.match(/^\/api\/activities\/(\d+)\/completion$/);
+  if (req.method === 'POST' && compMatch) {
+    if (!user) return sendError(res, 401, 'Authentication required.');
+    const cmId = Number(compMatch[1]);
+    const cm = db.prepare(`
+      SELECT cm.id, cm.course, m.name AS modname
+      FROM mdl_course_modules cm JOIN mdl_modules m ON m.id = cm.module
+      WHERE cm.id = ?
+    `).get(cmId);
+    if (!cm) return sendError(res, 404, 'Activity not found.');
+    if (!canAccessCourse(db, user, cm.course)) return sendError(res, 403, 'Not enrolled.');
+
+    if (['quiz', 'assign', 'interactive'].includes(cm.modname)) {
+      return sendError(res, 400, 'Complete the quiz, assignment, or interactive steps to finish this activity.');
+    }
+
+    const body = await readJsonBody(req);
+    if (!body.completed) {
+      return sendError(res, 400, 'Manual un-completion is disabled; sessions stay recorded once completed.');
+    }
+    markCompletion(db, { cmId, userid: user.id, state: 1 });
+    return sendJson(res, 200, { ok: true, completionstate: 1 });
   }
 
   const discMatch = pathname.match(/^\/api\/forums\/(\d+)\/discussions$/);

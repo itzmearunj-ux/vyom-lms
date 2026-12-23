@@ -22,43 +22,49 @@ export async function renderActivityView(container, cmId) {
       return;
     }
 
-    const { activity, data } = payload;
+    const { activity, data, draft = {} } = payload;
     let bodyHtml = '';
 
     if (activity.modname === 'page') {
       bodyHtml = `
-        <div class="card card-body">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+        <div class="card card-body" id="reading-activity-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
             <span class="chip chip-primary">⏱ ${data.reading_minutes || 10} min read</span>
-            <button class="btn btn-sm ${activity.completionstate >= 1 ? 'btn-success' : 'btn-secondary'}" id="act-comp-btn">
-              ${activity.completionstate >= 1 ? '✓ Completed' : 'Mark as done'}
-            </button>
+            <span class="chip ${activity.completionstate >= 1 ? 'chip-success' : 'chip-warning'}" id="verified-comp-badge">
+              ${activity.completionstate >= 1 ? '✓ Activity Completed' : '🔒 Active Session — Read through end to complete'}
+            </span>
           </div>
           ${renderMarkdown(data.content)}
+          <div id="reading-end-sentinel" style="margin-top:20px;padding-top:12px;border-top:1px dashed var(--border);font-size:0.82rem;color:var(--text-muted);">
+            ${activity.completionstate >= 1 ? '✓ Reading milestone verified and saved to your session.' : 'Keep reading — your session stays active and records completion once reviewed.'}
+          </div>
         </div>
       `;
     } else if (activity.modname === 'resource') {
       bodyHtml = `
-        <div class="card card-body">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div class="card card-body" id="reading-activity-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
             <span class="chip chip-warning">${esc(data.resource_type)}</span>
-            <button class="btn btn-sm ${activity.completionstate >= 1 ? 'btn-success' : 'btn-secondary'}" id="act-comp-btn">
-              ${activity.completionstate >= 1 ? '✓ Completed' : 'Mark as done'}
-            </button>
+            <span class="chip ${activity.completionstate >= 1 ? 'chip-success' : 'chip-warning'}" id="verified-comp-badge">
+              ${activity.completionstate >= 1 ? '✓ Resource Completed' : '🔒 Active Session — Review material to complete'}
+            </span>
           </div>
           <p>${esc(data.intro)}</p>
           ${data.content_body ? `<pre style="background:#0f172a;color:#e2e8f0;padding:16px;border-radius:8px;overflow-x:auto;">${esc(data.content_body)}</pre>` : ''}
           ${data.external_url ? `<a class="btn btn-primary" href="${esc(data.external_url)}" target="_blank" rel="noopener">Open External Resource ↗</a>` : ''}
+          <div id="reading-end-sentinel" style="margin-top:16px;font-size:0.82rem;color:var(--text-muted);">
+            ${activity.completionstate >= 1 ? '✓ Resource review verified.' : 'Reviewing study material...'}
+          </div>
         </div>
       `;
     } else if (activity.modname === 'forum') {
       bodyHtml = renderForumBody(data);
     } else if (activity.modname === 'assign') {
-      bodyHtml = renderAssignmentBody(activity, data);
+      bodyHtml = renderAssignmentBody(activity, data, draft);
     } else if (activity.modname === 'quiz') {
-      bodyHtml = renderQuizBody(data, activeAttemptId, selectedReviewId);
+      bodyHtml = renderQuizBody(data, activeAttemptId, selectedReviewId, draft);
     } else if (activity.modname === 'interactive') {
-      bodyHtml = renderInteractiveBody(data, activity);
+      bodyHtml = renderInteractiveBody(data, activity, draft);
     } else if (activity.modname === 'video') {
       bodyHtml = renderVideoBody(data, activity);
     } else if (activity.modname === 'liveclass') {
@@ -98,7 +104,7 @@ export async function renderActivityView(container, cmId) {
       </div>
     `;
 
-    bindActivityHandlers(container, activity, data, {
+    bindActivityHandlers(container, activity, data, draft, {
       refresh: draw,
       setAttempt: (id) => { activeAttemptId = id; selectedReviewId = null; draw(); },
       setReview: (id) => { selectedReviewId = id; activeAttemptId = null; draw(); }
@@ -153,7 +159,7 @@ function renderForumBody(forum) {
   `;
 }
 
-function renderAssignmentBody(activity, assign) {
+function renderAssignmentBody(activity, assign, draft = {}) {
   const sub = assign.mySubmission;
   const grade = assign.myGrade;
 
@@ -162,8 +168,8 @@ function renderAssignmentBody(activity, assign) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <span class="chip chip-primary">Max Grade: ${assign.grade}</span>
         <span class="chip chip-warning">Due: ${formatDateTime(assign.duedate)}</span>
-        <span class="chip ${grade ? 'chip-success' : sub ? 'chip-primary' : ''}">
-          Status: ${grade ? 'Graded' : sub ? 'Submitted for grading' : 'No submission yet'}
+        <span class="chip ${grade ? 'chip-success' : sub ? 'chip-primary' : 'chip-warning'}">
+          Status: ${grade ? 'Graded' : sub ? 'Submitted for grading' : '🔒 Session Active — Draft Saved Until Submitted'}
         </span>
       </div>
       <h3 style="margin:0 0 8px;">Instructions</h3>
@@ -181,17 +187,19 @@ function renderAssignmentBody(activity, assign) {
   }
 
   if (!activity.canEdit) {
+    const savedText = sub?.onlinetext || draft.assignText || '';
+    const savedUrl = sub?.attachment_url || draft.assignUrl || '';
     html += `
       <div class="card card-body">
         <h3 style="margin:0 0 12px;">${sub ? 'Update Your Submission' : 'Add Submission'}</h3>
         <form id="assign-submit-form">
           <div class="form-group">
             <label class="form-label">Online Text Submission</label>
-            <textarea class="textarea" name="onlinetext" placeholder="Explain your solution, paste code snippets, or summarize your analysis...">${esc(sub?.onlinetext || '')}</textarea>
+            <textarea class="textarea" name="onlinetext" id="assign-text-input" placeholder="Explain your solution, paste code snippets, or summarize your analysis...">${esc(savedText)}</textarea>
           </div>
           <div class="form-group">
             <label class="form-label">Repository / Document URL (Optional)</label>
-            <input class="input" name="attachment_url" placeholder="https://github.com/..." value="${esc(sub?.attachment_url || '')}" />
+            <input class="input" name="attachment_url" id="assign-url-input" placeholder="https://github.com/..." value="${esc(savedUrl)}" />
           </div>
           <button class="btn btn-primary" type="submit">${sub ? 'Save Updated Submission' : 'Submit Assignment'}</button>
         </form>
@@ -224,16 +232,17 @@ function renderAssignmentBody(activity, assign) {
   return html;
 }
 
-function renderQuizBody(quiz, activeAttemptId, selectedReviewId) {
+function renderQuizBody(quiz, activeAttemptId, selectedReviewId, draft = {}) {
   const attempts = quiz.attempts || [];
   const inProgress = attempts.find((a) => a.state === 'inprogress') || (activeAttemptId ? attempts.find((a) => a.id === activeAttemptId) : null);
+  const savedAns = draft.quizAnswers || {};
 
   if (inProgress && inProgress.state === 'inprogress') {
     return `
       <div class="card card-body">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
           <h3 style="margin:0;">Attempt #${inProgress.attempt} in Progress</h3>
-          <span class="chip chip-primary">${quiz.questions.length} Questions</span>
+          <span class="chip chip-primary">${quiz.questions.length} Questions · Auto-saved Session</span>
         </div>
         <form id="quiz-attempt-form" data-attempt-id="${inProgress.id}">
           ${quiz.questions.map((q, idx) => `
@@ -242,13 +251,13 @@ function renderQuizBody(quiz, activeAttemptId, selectedReviewId) {
               <div style="margin-bottom:8px;">${esc(q.questiontext)}</div>
               ${q.options.map((opt, optIdx) => `
                 <label class="quiz-option">
-                  <input type="radio" name="q_${q.id}" value="${optIdx}" required />
+                  <input type="radio" name="q_${q.id}" value="${optIdx}" ${savedAns[String(q.id)] === optIdx ? 'checked' : ''} required />
                   <span>${esc(opt)}</span>
                 </label>
               `).join('')}
             </div>
           `).join('')}
-          <button class="btn btn-primary" type="submit">Submit All & Finish</button>
+          <button class="btn btn-primary" type="submit">Submit All &amp; Finish</button>
         </form>
       </div>
     `;
@@ -328,17 +337,48 @@ function renderQuizBody(quiz, activeAttemptId, selectedReviewId) {
   `;
 }
 
-function bindActivityHandlers(container, activity, data, { refresh, setAttempt, setReview }) {
-  const compBtn = container.querySelector('#act-comp-btn');
-  if (compBtn) {
-    compBtn.onclick = async () => {
-      await api(`/api/activities/${activity.id}/completion`, {
-        method: 'POST',
-        body: { completed: activity.completionstate < 1 }
-      });
-      toast('Completion updated.', 'success');
-      refresh();
+function bindActivityHandlers(container, activity, data, draft = {}, { refresh, setAttempt, setReview }) {
+  const saveDraft = (() => {
+    let t = null;
+    return (patch) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        api(`/api/activities/${activity.id}/draft`, { method: 'PUT', body: { state: patch } }).catch(() => {});
+      }, 350);
     };
+  })();
+
+  const readingCard = container.querySelector('#reading-activity-card');
+  if (readingCard && activity.completionstate < 1 && (activity.modname === 'page' || activity.modname === 'resource')) {
+    const sentinel = container.querySelector('#reading-end-sentinel');
+    let timerDone = false;
+    let sentinelSeen = false;
+    const tryCompleteReading = async () => {
+      if (timerDone && sentinelSeen && document.body.contains(readingCard)) {
+        try {
+          await api(`/api/activities/${activity.id}/completion`, { method: 'POST', body: { completed: true } });
+          const badge = container.querySelector('#verified-comp-badge');
+          if (badge) {
+            badge.className = 'chip chip-success';
+            badge.textContent = '✓ Activity Completed';
+          }
+          if (sentinel) sentinel.textContent = '✓ Reading milestone verified and saved to your session.';
+        } catch {}
+      }
+    };
+    setTimeout(() => { timerDone = true; tryCompleteReading(); }, 4500);
+    if (sentinel && 'IntersectionObserver' in window) {
+      const obs = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          sentinelSeen = true;
+          obs.disconnect();
+          tryCompleteReading();
+        }
+      }, { threshold: 0.25 });
+      obs.observe(sentinel);
+    } else {
+      sentinelSeen = true;
+    }
   }
 
   const newDiscForm = container.querySelector('#new-disc-form');
@@ -378,6 +418,11 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
 
   const assignForm = container.querySelector('#assign-submit-form');
   if (assignForm) {
+    const ta = assignForm.querySelector('#assign-text-input');
+    const urlInp = assignForm.querySelector('#assign-url-input');
+    if (ta) ta.oninput = () => saveDraft({ assignText: ta.value });
+    if (urlInp) urlInp.oninput = () => saveDraft({ assignUrl: urlInp.value });
+
     assignForm.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(assignForm);
@@ -432,6 +477,15 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
 
   const quizForm = container.querySelector('#quiz-attempt-form');
   if (quizForm) {
+    quizForm.addEventListener('change', () => {
+      const partial = {};
+      for (const q of data.questions) {
+        const checked = quizForm.querySelector(`input[name="q_${q.id}"]:checked`);
+        if (checked) partial[String(q.id)] = Number(checked.value);
+      }
+      saveDraft({ quizAnswers: partial });
+    });
+
     quizForm.onsubmit = async (e) => {
       e.preventDefault();
       const answers = {};
@@ -502,6 +556,12 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
   });
 
   container.querySelectorAll('.coddy-editor').forEach((ta) => {
+    const stepIdx = Number(ta.dataset.stepIndex);
+    ta.addEventListener('input', () => {
+      const nextCodeMap = { ...(draft.codeByStep || {}), [String(stepIdx)]: ta.value };
+      draft.codeByStep = nextCodeMap;
+      saveDraft({ codeByStep: nextCodeMap });
+    });
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Tab') {
         e.preventDefault();
@@ -604,7 +664,19 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
     };
   });
 
-  // Video Slide Player Controls
+  // Video Slide & Playback Genuine Completion
+  const vidEl = container.querySelector('#activity-video-player');
+  if (vidEl && activity.completionstate < 1) {
+    vidEl.onended = async () => {
+      try {
+        await api(`/api/activities/${activity.id}/completion`, { method: 'POST', body: { completed: true } });
+        toast('Video lesson completed! ✓', 'success');
+        const badge = container.querySelector('#video-comp-badge');
+        if (badge) { badge.className = 'chip chip-success'; badge.textContent = '✓ Video Completed'; }
+      } catch {}
+    };
+  }
+
   const slideCanvas = container.querySelector('#video-slide-canvas');
   if (slideCanvas && Array.isArray(data.slides) && data.slides.length > 0) {
     let slideIdx = 0;
@@ -613,6 +685,14 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
       drawSlideFrame(ctx, slideCanvas.width, slideCanvas.height, data.slides[slideIdx], slideIdx, data.slides.length, 1);
       const lbl = container.querySelector('#vid-slide-idx');
       if (lbl) lbl.textContent = `${slideIdx + 1} / ${data.slides.length}`;
+      if (slideIdx === data.slides.length - 1 && activity.completionstate < 1) {
+        api(`/api/activities/${activity.id}/completion`, { method: 'POST', body: { completed: true } })
+          .then(() => {
+            const badge = container.querySelector('#video-comp-badge');
+            if (badge) { badge.className = 'chip chip-success'; badge.textContent = '✓ Video Completed'; }
+          })
+          .catch(() => {});
+      }
     };
     renderCur();
     const prevBtn = container.querySelector('#vid-prev-slide');
@@ -630,16 +710,16 @@ function renderVideoBody(video, activity) {
           <span class="chip chip-primary">🎬 ${esc(video.video_source)} video</span>
           <span class="chip">⏱ ${Math.round((video.duration_seconds || 60) / 60)} min</span>
         </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;align-items:center;">
           <a class="btn btn-secondary btn-sm" href="#/video-studio">Open Video Studio</a>
-          <button class="btn btn-sm ${activity.completionstate >= 1 ? 'btn-success' : 'btn-secondary'}" id="act-comp-btn">
-            ${activity.completionstate >= 1 ? '✓ Watched' : 'Mark as watched'}
-          </button>
+          <span class="chip ${activity.completionstate >= 1 ? 'chip-success' : 'chip-warning'}" id="video-comp-badge">
+            ${activity.completionstate >= 1 ? '✓ Video Completed' : '🔒 Watch to end to complete'}
+          </span>
         </div>
       </div>
 
       ${video.video_url ? `
-        <video src="${esc(video.video_url)}" controls style="width:100%;border-radius:12px;background:#090d16;margin-bottom:16px;"></video>
+        <video id="activity-video-player" src="${esc(video.video_url)}" controls style="width:100%;border-radius:12px;background:#090d16;margin-bottom:16px;"></video>
       ` : ''}
 
       ${video.slides && video.slides.length > 0 ? `
@@ -678,11 +758,12 @@ function renderLiveClassActivityBody(sess) {
   `;
 }
 
-function renderInteractiveBody(lab, activity) {
+function renderInteractiveBody(lab, activity, draft = {}) {
   const totalSteps = lab.steps.length;
   const solvedCount = lab.steps.filter((s) => s.solved).length;
   const xpEarned = solvedCount * 50 + (lab.flippedCards?.length || 0) * 10;
   const pct = totalSteps > 0 ? Math.round((solvedCount / totalSteps) * 100) : 0;
+  const savedCodeMap = draft.codeByStep || {};
 
   return `
     <div class="card card-body" style="margin-bottom:20px;">
@@ -746,7 +827,7 @@ function renderInteractiveBody(lab, activity) {
           <p style="margin:0 0 10px;">${esc(s.prompt)}</p>
 
           <form class="coddy-code-form" data-step-index="${s.index}">
-            <textarea class="coddy-editor" id="code-editor-${s.index}" spellcheck="false">${esc(s.starter_code || '')}</textarea>
+            <textarea class="coddy-editor" id="code-editor-${s.index}" data-step-index="${s.index}" spellcheck="false">${esc((savedCodeMap[String(s.index)] !== undefined ? savedCodeMap[String(s.index)] : s.starter_code) || '')}</textarea>
             <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm coddy-run-btn" type="submit">▶ Run &amp; Test Code</button>
               <button class="btn btn-secondary btn-sm" type="button" data-reset-code="${s.index}">↺ Reset</button>

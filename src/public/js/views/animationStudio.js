@@ -38,11 +38,14 @@ Modern rockets ignite multi-stage propulsion to escape Earth's gravity and enter
 Meanwhile, healthy sleep and morning sunlight stabilize your heart rate variability and daily energy.`
 };
 
-const THEMES = {
+export const THEMES = {
   executive_midnight: { bg1: '#111B35', bg2: '#243B65', accent: '#F2B84B', secondary: '#16B8A6', text: '#ffffff' },
   academic_sapphire: { bg1: '#071a3d', bg2: '#1e3a8a', accent: '#38bdf8', secondary: '#a78bfa', text: '#ffffff' },
   emerald_science: { bg1: '#042f2e', bg2: '#0f766e', accent: '#34d399', secondary: '#fde047', text: '#ffffff' },
-  warm_editorial: { bg1: '#431407', bg2: '#9a3412', accent: '#fdba74', secondary: '#fde047', text: '#ffffff' }
+  warm_editorial: { bg1: '#431407', bg2: '#9a3412', accent: '#fdba74', secondary: '#fde047', text: '#ffffff' },
+  teal_innovation: { bg1: '#071E26', bg2: '#113A44', accent: '#16B8A6', secondary: '#F2B84B', text: '#ffffff' },
+  champagne_editorial: { bg1: '#111B35', bg2: '#2B3A67', accent: '#F2B84B', secondary: '#16B8A6', text: '#ffffff' },
+  violet_studio: { bg1: '#1e1b4b', bg2: '#4c1d95', accent: '#c084fc', secondary: '#34d399', text: '#ffffff' }
 };
 
 let previewRafId = null;
@@ -524,7 +527,7 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 }
 
-function renderAnimatedSceneFrame(ctx, W, H, scene, p, pal) {
+export function renderAnimatedSceneFrame(ctx, W, H, scene, p, pal) {
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, pal.bg1);
   grad.addColorStop(1, pal.bg2);

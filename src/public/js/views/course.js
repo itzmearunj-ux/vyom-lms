@@ -1,6 +1,11 @@
 import { api } from '../api.js';
 import { store, navigate } from '../state.js';
 import { esc, initials, formatDate, modIconGlyph, openModal, toast } from '../components.js';
+import { THEMES, renderAnimatedSceneFrame } from './animationStudio.js';
+import { AUDIO_LANGUAGES, prepareSyncedAudioTracks, scheduleTracksOnAudioGraph } from '../audioSync.js';
+
+let courseAnimRaf = null;
+let courseAnimAudioStop = null;
 
 export async function renderCourseView(container, courseId, initialTab = 'course') {
   let activeTab = initialTab;
@@ -9,6 +14,14 @@ export async function renderCourseView(container, courseId, initialTab = 'course
   const collapsedSections = new Set();
 
   const draw = async () => {
+    if (courseAnimRaf) {
+      cancelAnimationFrame(courseAnimRaf);
+      courseAnimRaf = null;
+    }
+    if (courseAnimAudioStop) {
+      courseAnimAudioStop();
+      courseAnimAudioStop = null;
+    }
     let payload;
     try {
       payload = await api(`/api/courses/${courseId}`);
@@ -44,6 +57,7 @@ export async function renderCourseView(container, courseId, initialTab = 'course
                 <p style="margin:8px 0 0;opacity:0.9;max-width:760px;font-size:0.94rem;">${esc(course.summary)}</p>
               </div>
               <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <a class="btn btn-secondary btn-sm" href="#/editor">💻 Online Code Editor</a>
                 ${course.canEdit ? `
                   <button class="btn ${editMode ? 'btn-success' : 'btn-secondary'}" id="toggle-edit-btn">
                     ${editMode ? '✓ Edit Mode: ON' : '✎ Edit Mode'}
@@ -153,25 +167,71 @@ export async function renderCourseView(container, courseId, initialTab = 'course
       };
     });
 
-    container.querySelectorAll('[data-toggle-comp]').forEach((btn) => {
-      btn.onclick = async () => {
-        const cmId = Number(btn.dataset.toggleComp);
-        const nextState = btn.dataset.done !== '1';
-        try {
-          await api(`/api/activities/${cmId}/completion`, {
-            method: 'POST',
-            body: { completed: nextState }
-          });
-          draw();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      };
-    });
+    // Interactive Course Animation Overview Player
+    const animCanvas = container.querySelector('#course-anim-canvas');
+    const playAnimBtn = container.querySelector('#course-anim-play-btn');
+    const stopAnimBtn = container.querySelector('#course-anim-stop-btn');
+    if (animCanvas && course.animation && Array.isArray(course.animation.storyboard) && course.animation.storyboard.length > 0) {
+      const ctx = animCanvas.getContext('2d');
+      const pal = THEMES[course.animation.theme] || THEMES.executive_midnight;
+      const storyboard = course.animation.storyboard;
+      renderAnimatedSceneFrame(ctx, animCanvas.width, animCanvas.height, storyboard[0], 0.85, pal);
 
-    const addSecBtn = container.querySelector('#add-section-btn');
-    if (addSecBtn) {
-      addSecBtn.onclick = () => openAddSectionModal(courseId, draw);
+      if (playAnimBtn) {
+        playAnimBtn.onclick = async () => {
+          if (courseAnimRaf) cancelAnimationFrame(courseAnimRaf);
+          if (courseAnimAudioStop) courseAnimAudioStop();
+          const langSel = container.querySelector('#course-anim-lang');
+          const lang = langSel ? langSel.value : 'en';
+          playAnimBtn.disabled = true;
+          playAnimBtn.textContent = 'Synthesizing Voice...';
+          try {
+            const { prepared, audioCtx } = await prepareSyncedAudioTracks(storyboard, { lang, translate: true });
+            const totalMs = prepared.reduce((acc, s) => acc + (Number(s.duration_sec) || 5) * 1000, 0);
+            courseAnimAudioStop = scheduleTracksOnAudioGraph(audioCtx, prepared, audioCtx.destination, { includeAmbient: false });
+            const startTs = performance.now();
+            const step = (nowTs) => {
+              if (!document.body.contains(animCanvas)) return;
+              const elapsed = nowTs - startTs;
+              let acc = 0;
+              let active = prepared[prepared.length - 1];
+              let prog = 1;
+              for (const sc of prepared) {
+                const dur = (Number(sc.duration_sec) || 5) * 1000;
+                if (elapsed < acc + dur) {
+                  active = sc;
+                  prog = Math.min(1, (elapsed - acc) / dur);
+                  break;
+                }
+                acc += dur;
+              }
+              renderAnimatedSceneFrame(ctx, animCanvas.width, animCanvas.height, active, prog, pal);
+              if (elapsed < totalMs) {
+                courseAnimRaf = requestAnimationFrame(step);
+              } else {
+                playAnimBtn.disabled = false;
+                playAnimBtn.textContent = '▶ Replay Animation + Voice';
+              }
+            };
+            courseAnimRaf = requestAnimationFrame(step);
+            playAnimBtn.textContent = 'Playing...';
+          } catch (err) {
+            toast(err.message, 'error');
+            playAnimBtn.disabled = false;
+            playAnimBtn.textContent = '▶ Play Interactive Animation';
+          }
+        };
+      }
+      if (stopAnimBtn) {
+        stopAnimBtn.onclick = () => {
+          if (courseAnimRaf) { cancelAnimationFrame(courseAnimRaf); courseAnimRaf = null; }
+          if (courseAnimAudioStop) { courseAnimAudioStop(); courseAnimAudioStop = null; }
+          if (playAnimBtn) {
+            playAnimBtn.disabled = false;
+            playAnimBtn.textContent = '▶ Play Interactive Animation';
+          }
+        };
+      }
     }
 
     container.querySelectorAll('[data-add-act-sec]').forEach((btn) => {
@@ -209,7 +269,33 @@ function renderCourseSectionsTab(course, sections, canViewContent, editMode, mod
     { id: 'assign', label: '📝 Assignments' }
   ];
 
+  const addSecBtn = container.querySelector('#add-section-btn');
+    if (addSecBtn) {
+      addSecBtn.onclick = () => openAddSectionModal(courseId, draw);
+    }
+
+    const headerBanner = '';
+    const animCardHtml = (course.animation && Array.isArray(course.animation.storyboard) && course.animation.storyboard.length > 0) ? `
+      <div class="card card-body" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div>
+            <strong style="font-size:1rem;">🎬 ${esc(course.animation.title)}</strong>
+            <div style="font-size:0.8rem;color:var(--text-muted);">Auto-populated interactive course animation (${course.animation.storyboard.length} scenes) with 12-language voice sync.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select class="select" id="course-anim-lang" style="width:170px;padding:6px 10px;">
+              ${AUDIO_LANGUAGES.map((l) => `<option value="${l.code}">${esc(l.label)}</option>`).join('')}
+            </select>
+            <button class="btn btn-primary btn-sm" id="course-anim-play-btn">▶ Play Interactive Animation</button>
+            <button class="btn btn-secondary btn-sm" id="course-anim-stop-btn">⏹ Stop</button>
+          </div>
+        </div>
+        <canvas id="course-anim-canvas" width="960" height="420" style="width:100%;border-radius:12px;display:block;background:#0f172a;"></canvas>
+      </div>
+    ` : '';
+
   return `
+    ${animCardHtml}
     ${!canViewContent ? `
       <div class="card card-body" style="margin-bottom:16px;border-left:4px solid var(--primary);">
         <strong>Preview Mode:</strong> Enrol in <strong>${esc(course.shortname)}</strong> to open lessons, interactive labs, quizzes, and assignments.
@@ -268,11 +354,9 @@ function renderCourseSectionsTab(course, sections, canViewContent, editMode, mod
                     <button class="btn btn-sm btn-ghost" data-open-act="${m.cmId}">
                       ${m.modname === 'interactive' ? 'Launch ⚡' : m.modname === 'quiz' ? 'Open Quiz' : 'Open'}
                     </button>
-                    <button class="btn btn-sm ${m.completionstate >= 1 ? 'btn-success' : 'btn-secondary'}"
-                            data-toggle-comp="${m.cmId}"
-                            data-done="${m.completionstate >= 1 ? '1' : '0'}">
-                      ${m.completionstate >= 1 ? '✓ Done' : 'Mark as done'}
-                    </button>
+                    <span class="chip ${m.completionstate >= 1 ? 'chip-success' : ''}">
+                      ${m.completionstate >= 1 ? '✓ Completed' : 'In Progress'}
+                    </span>
                   ` : '<span class="chip">Locked</span>'}
                 </div>
               </div>

@@ -28,7 +28,7 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
   initSchema(db);
   const seedResult = seedDatabase(db);
   assert.equal(seedResult.seeded, true);
-  assert.equal(seedResult.courses, 17);
+  assert.equal(seedResult.courses, 21);
 
   const server = createServer(db);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -40,19 +40,20 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     db.close();
   });
 
-  await t.test('Catalog exposes 17 seeded all-domain courses (including 3 Coddy tracks) and 9 categories', async () => {
+  await t.test('Catalog exposes 21 seeded courses (including Coddy & CBSE/JEE 9-12) across 10 categories', async () => {
     const catRes = await request(baseUrl, '/api/categories');
     assert.equal(catRes.status, 200);
-    assert.equal(catRes.data.categories.length, 9);
+    assert.equal(catRes.data.categories.length, 10);
 
     const courseRes = await request(baseUrl, '/api/courses');
     assert.equal(courseRes.status, 200);
-    assert.equal(courseRes.data.courses.length, 17);
+    assert.equal(courseRes.data.courses.length, 21);
 
     let totalTopicQuizzes = 0;
     let totalInteractiveLabs = 0;
     for (const course of courseRes.data.courses) {
       const detail = await request(baseUrl, `/api/courses/${course.id}`);
+      assert.ok(detail.data.course.animation && detail.data.course.animation.storyboard.length >= 2, `${course.shortname} should auto-populate interactive animation`);
       const topicSections = detail.data.sections.filter((s) => s.section > 0);
       assert.equal(topicSections.length, 3, `${course.shortname} should have 3 topic modules`);
       for (const sec of topicSections) {
@@ -62,8 +63,8 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
         totalInteractiveLabs += sec.modules.filter((m) => m.modname === 'interactive').length;
       }
     }
-    assert.equal(totalTopicQuizzes, 51);
-    assert.equal(totalInteractiveLabs, 51);
+    assert.equal(totalTopicQuizzes, 63);
+    assert.equal(totalInteractiveLabs, 63);
   });
 
   await t.test('Student login, self-enrolment, quiz auto-grading, and gradebook sync', async () => {
@@ -209,7 +210,7 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_grade_items'));
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_live_sessions'));
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_marketing_campaigns'));
-    assert.equal(inspector.data.rows.length, 17);
+    assert.equal(inspector.data.rows.length, 21);
   });
 
   await t.test('Any individual can create courses, aggregate content, render video slides, book 1-on-1 live classes & generate IG campaigns', async () => {
@@ -423,7 +424,7 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
 
     const listRes = await request(baseUrl, '/api/animation');
     assert.equal(listRes.status, 200);
-    assert.equal(listRes.data.animations.length, 1);
+    assert.ok(listRes.data.animations.length >= 22);
     assert.equal(listRes.data.animations[0].title, 'Supply Chain Growth Explainer');
 
     const langRes = await request(baseUrl, '/api/animation/languages');
@@ -528,5 +529,73 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     assert.equal(sqlRun.data.allPassed, true);
     assert.equal(sqlRun.data.completedLab, true);
     assert.equal(sqlRun.data.rows.length, 2);
+  });
+
+  await t.test('Online Editor, CBSE/JEE solvers, Tech coding upgrades, Session Drafts & Postgres SQL Export', async () => {
+    const stuLogin = await request(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'alex.student', password: 'Learn@2026' }
+    });
+    const cookie = stuLogin.cookie;
+
+    // 1. Standalone Online Editor runs Python & SQL
+    const edPy = await request(baseUrl, '/api/editor/run', {
+      method: 'POST',
+      body: { language: 'python', code: 'print("Hello VYOM", 3 + 4)' },
+      cookie
+    });
+    assert.equal(edPy.status, 200);
+    assert.equal(edPy.data.ok, true);
+    assert.ok(edPy.data.output.includes('Hello VYOM 7'));
+
+    // 2. CBSE Physics course exists & executes projectile simulator
+    const coursesRes = await request(baseUrl, '/api/courses', { cookie });
+    const phy = coursesRes.data.courses.find((c) => c.shortname === 'PHY1112');
+    const cs = coursesRes.data.courses.find((c) => c.shortname === 'CS101');
+    assert.ok(phy && cs);
+    await request(baseUrl, `/api/courses/${phy.id}/enrol`, { method: 'POST', body: {}, cookie });
+    const phyDetail = await request(baseUrl, `/api/courses/${phy.id}`, { cookie });
+    const phyLabCm = phyDetail.data.sections.find((s) => s.section === 1).modules.find((m) => m.modname === 'interactive');
+    const phyAct = await request(baseUrl, `/api/activities/${phyLabCm.cmId}`, { cookie });
+    const phyRun = await request(baseUrl, `/api/interactive/${phyAct.data.data.id}/run-code`, {
+      method: 'POST',
+      body: { stepIndex: 0, code: 'def max_height(u):\n    return (u * u) // 20' },
+      cookie
+    });
+    assert.equal(phyRun.data.allPassed, true);
+
+    // 3. Tech course CS101 includes live Python coding test (two_sum_pair) & preserves session draft
+    const csDetail = await request(baseUrl, `/api/courses/${cs.id}`, { cookie });
+    const csLabCm = csDetail.data.sections.find((s) => s.section === 1).modules.find((m) => m.modname === 'interactive');
+    const draftSave = await request(baseUrl, `/api/activities/${csLabCm.cmId}/draft`, {
+      method: 'PUT',
+      body: { state: { codeByStep: { '2': 'def two_sum_pair(nums, target):\n    return True' } } },
+      cookie
+    });
+    assert.equal(draftSave.status, 200);
+    const csActReloaded = await request(baseUrl, `/api/activities/${csLabCm.cmId}`, { cookie });
+    assert.ok(csActReloaded.data.draft.codeByStep['2'].includes('two_sum_pair'));
+    assert.equal(csActReloaded.data.data.steps[2].kind, 'code_challenge');
+
+    // Manual Mark-as-Done bypass on interactive/quiz is blocked
+    const bypass = await request(baseUrl, `/api/activities/${csLabCm.cmId}/completion`, {
+      method: 'POST',
+      body: { completed: true },
+      cookie
+    });
+    assert.equal(bypass.status, 400);
+
+    // 4. Admin populates animations & exports PostgreSQL SQL migration script
+    const admLogin = await request(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Admin@2026' }
+    });
+    const pgExport = await fetch(`${baseUrl}/api/admin/export-postgres.sql`, {
+      headers: { Cookie: admLogin.cookie }
+    });
+    assert.equal(pgExport.status, 200);
+    const pgSql = await pgExport.text();
+    assert.ok(pgSql.includes('CREATE TABLE IF NOT EXISTS "mdl_course"'));
+    assert.ok(pgSql.includes('INSERT INTO "mdl_activity_drafts"') || pgSql.includes('CREATE TABLE IF NOT EXISTS "mdl_activity_drafts"'));
   });
 });

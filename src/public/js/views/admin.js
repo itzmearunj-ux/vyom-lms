@@ -191,8 +191,23 @@ export async function renderAdminView(container) {
                 <strong>Database Engine:</strong> ${esc(dbInspector.engine)}
                 <div style="font-size:0.82rem;color:var(--text-muted);">File: <code>${esc(dbInspector.dbPath)}</code></div>
               </div>
-              <span class="chip chip-success">${dbInspector.tables.length} Moodle-Aligned Tables</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button class="btn btn-secondary btn-sm" id="adm-populate-anims">🎬 Auto-Populate Course Animations</button>
+                <a class="btn btn-secondary btn-sm" href="/api/admin/export-postgres.sql" download="vyom-lms-postgres.sql">🐘 Export PostgreSQL (.sql)</a>
+                <span class="chip chip-success">${dbInspector.tables.length} Moodle-Aligned Tables</span>
+              </div>
             </div>
+          </div>
+
+          <div class="card card-body" style="margin-bottom:16px;">
+            <h3 style="margin:0 0 8px;font-size:1.05rem;">🐘 Copy &amp; Migrate Database to Free PostgreSQL (Supabase / Neon / Render)</h3>
+            <p style="margin:0 0 10px;font-size:0.84rem;color:var(--text-muted);">
+              Paste any PostgreSQL connection string (<code>postgresql://...</code>) to copy all ${dbInspector.tables.length} <code>mdl_*</code> tables and rows live, or download the <code>.sql</code> dump above.
+            </p>
+            <form id="pg-migrate-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input class="input" name="databaseUrl" style="flex:1;min-width:260px;" placeholder="postgresql://postgres:password@db.xxxx.supabase.co:5432/postgres" required />
+              <button class="btn btn-primary btn-sm" type="submit">Copy DB to PostgreSQL</button>
+            </form>
           </div>
 
           <div class="course-shell">
@@ -281,6 +296,44 @@ export async function renderAdminView(container) {
           draw();
         } catch (err) {
           toast(err.message, 'error');
+        }
+      };
+    }
+
+    const popAnimBtn = container.querySelector('#adm-populate-anims');
+    if (popAnimBtn) {
+      popAnimBtn.onclick = async () => {
+        popAnimBtn.disabled = true;
+        try {
+          const res = await api('/api/admin/populate-animations', { method: 'POST', body: { overwrite: true } });
+          toast(`Populated interactive animations for ${res.created} / ${res.totalCourses} courses!`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          popAnimBtn.disabled = false;
+        }
+      };
+    }
+
+    const pgForm = container.querySelector('#pg-migrate-form');
+    if (pgForm) {
+      pgForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(pgForm);
+        const btn = pgForm.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        btn.textContent = 'Migrating...';
+        try {
+          const res = await api('/api/admin/migrate-postgres', {
+            method: 'POST',
+            body: { databaseUrl: fd.get('databaseUrl') }
+          });
+          toast(`Copied ${res.tablesMigrated} tables (${res.rowsCopied} rows) to PostgreSQL!`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Copy DB to PostgreSQL';
         }
       };
     }

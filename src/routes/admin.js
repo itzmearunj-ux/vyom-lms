@@ -3,6 +3,8 @@
 const config = require('../config');
 const { ensureContext, assignRole } = require('../lib/auth');
 const { getEmailSettings } = require('../lib/mailer');
+const { ensureCourseAnimations } = require('../lib/courseAnimations');
+const { buildPostgresDumpSql, copySqliteToPostgres } = require('../db/postgresMigrator');
 const { readJsonBody, sendJson, sendError } = require('../lib/http');
 
 async function handleAdminRoutes(req, res, pathname, urlObj, { db, user }) {
@@ -175,6 +177,32 @@ async function handleAdminRoutes(req, res, pathname, urlObj, { db, user }) {
     `).run(adminEmail, smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, fromEmail, Date.now());
 
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/populate-animations') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const stats = ensureCourseAnimations(db, { overwrite: Boolean(body.overwrite) });
+    return sendJson(res, 200, { ok: true, ...stats });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/export-postgres.sql') {
+    const dump = buildPostgresDumpSql(db);
+    res.writeHead(200, {
+      'Content-Type': 'application/sql; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="vyom-lms-postgres.sql"'
+    });
+    res.end(dump.sql);
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/migrate-postgres') {
+    const body = await readJsonBody(req);
+    try {
+      const stats = await copySqliteToPostgres(db, body.databaseUrl || process.env.DATABASE_URL);
+      return sendJson(res, 200, { ok: true, ...stats });
+    } catch (err) {
+      return sendError(res, 400, err.message);
+    }
   }
 
   return false;

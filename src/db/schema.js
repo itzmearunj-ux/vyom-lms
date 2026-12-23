@@ -543,6 +543,16 @@ CREATE TABLE IF NOT EXISTS mdl_animations (
   created_at INTEGER NOT NULL
 );
 
+-- Persistent Active Session Drafts (maintains learner state until activity completes)
+CREATE TABLE IF NOT EXISTS mdl_activity_drafts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  userid INTEGER NOT NULL REFERENCES mdl_user(id) ON DELETE CASCADE,
+  cmid INTEGER NOT NULL REFERENCES mdl_course_modules(id) ON DELETE CASCADE,
+  state_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL,
+  UNIQUE(userid, cmid)
+);
+
 -- Indexes for fast LMS queries
 CREATE INDEX IF NOT EXISTS idx_context_lvl_inst ON mdl_context(contextlevel, instanceid);
 CREATE INDEX IF NOT EXISTS idx_ra_user ON mdl_role_assignments(userid);

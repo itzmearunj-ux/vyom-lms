@@ -19,6 +19,9 @@ const { recordGrade } = require('../lib/gradebook');
 const { INTERACTIVE_LABS } = require('./interactiveSeed');
 const { seedExtraPlatformData } = require('./extraSeed');
 const { seedCoddyTracks } = require('./coddySeed');
+const { seedCbseJeeCourses } = require('./cbseJeeSeed');
+const { upgradeTechCourseChallenges } = require('./techCodingUpgrade');
+const { ensureCourseAnimations } = require('../lib/courseAnimations');
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -998,6 +1001,9 @@ function seedDatabase(db) {
     db.prepare("UPDATE mdl_config SET value = 'The Infinite Learning Universe' WHERE name = 'sitetagline'").run();
     db.prepare("UPDATE mdl_user SET institution = 'VYOM' WHERE institution IN ('Knowtria', 'BLoom')").run();
     seedCoddyTracks(db, { now: Date.now() });
+    seedCbseJeeCourses(db, { now: Date.now() });
+    upgradeTechCourseChallenges(db);
+    ensureCourseAnimations(db);
     return { seeded: false };
   }
 
@@ -1405,8 +1411,11 @@ function seedDatabase(db) {
 
     seedExtraPlatformData(db, { categories, users, courseRecords, now });
     const coddyIds = seedCoddyTracks(db, { now, categories, users });
+    const jeeIds = seedCbseJeeCourses(db, { now, users });
+    upgradeTechCourseChallenges(db);
+    ensureCourseAnimations(db);
 
-    return { seeded: true, courses: catalogData.length + 4 + coddyIds.length };
+    return { seeded: true, courses: catalogData.length + 4 + coddyIds.length + jeeIds.length };
   });
 }
 

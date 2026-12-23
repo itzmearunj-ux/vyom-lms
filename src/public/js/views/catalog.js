@@ -303,8 +303,9 @@ export async function renderCatalogView(container) {
         </div>
 
         <div class="category-pills">
-          <button class="cat-pill ${activeCategory === 0 && search !== 'Coddy Track' ? 'active' : ''}" data-cat="0">All Categories</button>
+          <button class="cat-pill ${activeCategory === 0 && search !== 'Coddy Track' && search !== 'CBSE' ? 'active' : ''}" data-cat="0">All Categories</button>
           <button class="cat-pill ${search === 'Coddy Track' ? 'active' : ''}" id="coddy-filter-pill">💻 Coddy Coding Tracks (3)</button>
+          <button class="cat-pill ${search === 'CBSE' ? 'active' : ''}" id="cbse-filter-pill">🎓 CBSE &amp; JEE Class 9–12 (4)</button>
           ${categories.map((c) => `
             <button class="cat-pill ${activeCategory === c.id ? 'active' : ''}" data-cat="${c.id}">
               ${esc(c.name)} (${c.course_count})
@@ -541,7 +542,7 @@ export async function renderCatalogView(container) {
     container.querySelectorAll('[data-cat]').forEach((btn) => {
       btn.onclick = () => {
         activeCategory = Number(btn.dataset.cat);
-        if (search === 'Coddy Track') search = '';
+        if (search === 'Coddy Track' || search === 'CBSE') search = '';
         loadAndDraw();
       };
     });
@@ -552,6 +553,15 @@ export async function renderCatalogView(container) {
         activeCategory = 0;
         search = 'Coddy Track';
         store.catalogSearch = 'Coddy Track';
+        loadAndDraw();
+      };
+    }
+    const cbsePill = container.querySelector('#cbse-filter-pill');
+    if (cbsePill) {
+      cbsePill.onclick = () => {
+        activeCategory = 0;
+        search = 'CBSE';
+        store.catalogSearch = 'CBSE';
         loadAndDraw();
       };
     }
