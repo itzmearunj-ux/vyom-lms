@@ -484,6 +484,99 @@ function bindActivityHandlers(container, activity, data, { refresh, setAttempt, 
     };
   });
 
+  // Coddy Coding Challenge: Solution toggle & Reset starter code
+  container.querySelectorAll('[data-sol-btn]').forEach((btn) => {
+    btn.onclick = () => {
+      const box = container.querySelector(`#sol-box-${btn.dataset.solBtn}`);
+      if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    };
+  });
+
+  container.querySelectorAll('[data-reset-code]').forEach((btn) => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.resetCode);
+      const step = data.steps[idx];
+      const ta = container.querySelector(`#code-editor-${idx}`);
+      if (ta && step) ta.value = step.starter_code || '';
+    };
+  });
+
+  container.querySelectorAll('.coddy-editor').forEach((ta) => {
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = ta.selectionStart;
+        ta.value = ta.value.slice(0, s) + '    ' + ta.value.slice(ta.selectionEnd);
+        ta.selectionStart = ta.selectionEnd = s + 4;
+      }
+    });
+  });
+
+  // Coddy Coding Challenge: Live Run & Test Code
+  container.querySelectorAll('.coddy-code-form').forEach((form) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const stepIndex = Number(form.dataset.stepIndex);
+      const ta = form.querySelector(`#code-editor-${stepIndex}`);
+      const outBox = form.querySelector(`#code-output-${stepIndex}`);
+      const runBtn = form.querySelector('.coddy-run-btn');
+      if (!ta || !outBox) return;
+
+      runBtn.disabled = true;
+      runBtn.textContent = 'Running...';
+      try {
+        const res = await api(`/api/interactive/${data.id}/run-code`, {
+          method: 'POST',
+          body: { stepIndex, code: ta.value }
+        });
+
+        let html = '';
+        if (res.error) {
+          html += `<div class="coddy-err">⚠ ${esc(res.error)}</div>`;
+        }
+        if (res.output) {
+          html += `<pre class="coddy-stdout">Output:\n${esc(res.output)}</pre>`;
+        }
+        if (Array.isArray(res.rows) && res.rows.length > 0 && Array.isArray(res.columns)) {
+          html += `
+            <div style="overflow-x:auto;margin:8px 0;">
+              <table class="coddy-sql-table">
+                <thead><tr>${res.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+                <tbody>${res.rows.map((r) => `<tr>${res.columns.map((c) => `<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody>
+              </table>
+            </div>
+          `;
+        }
+        if (Array.isArray(res.results)) {
+          html += `<div class="coddy-tests">${res.results.map((tc) => `
+            <div class="coddy-test-row ${tc.passed ? 'pass' : 'fail'}">
+              <span>${tc.passed ? '✔' : '✘'} <strong>${esc(tc.label)}</strong></span>
+              <span style="font-size:0.78rem;">${tc.passed ? 'Passed' : `Expected ${esc(tc.expected)} · Got ${esc(tc.actual)}`}</span>
+            </div>
+          `).join('')}</div>`;
+        }
+        if (res.allPassed) {
+          html += `<div class="coddy-pass-banner">🎉 All Tests Passed! ${esc(res.explanation)}</div>`;
+          toast(res.completedLab ? 'Coddy Lab Completed! +XP earned ✓' : 'Challenge Solved! +50 XP ✓', 'success');
+          const chip = container.querySelector(`#step-status-${stepIndex}`);
+          if (chip) {
+            chip.className = 'chip chip-success';
+            chip.textContent = '✓ Solved';
+          }
+        } else {
+          toast('Some tests did not pass yet — inspect output & hint.', 'error');
+        }
+        outBox.style.display = 'block';
+        outBox.innerHTML = html;
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = '▶ Run & Test Code';
+      }
+    };
+  });
+
   // Interactive Lab: Step check
   container.querySelectorAll('.lab-step-form').forEach((form) => {
     form.onsubmit = async (e) => {
@@ -588,20 +681,24 @@ function renderLiveClassActivityBody(sess) {
 function renderInteractiveBody(lab, activity) {
   const totalSteps = lab.steps.length;
   const solvedCount = lab.steps.filter((s) => s.solved).length;
+  const xpEarned = solvedCount * 50 + (lab.flippedCards?.length || 0) * 10;
   const pct = totalSteps > 0 ? Math.round((solvedCount / totalSteps) * 100) : 0;
 
   return `
     <div class="card card-body" style="margin-bottom:20px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
         <div>
-          <strong>Interactive Practice Progress</strong>
+          <strong>Interactive Practice &amp; Coding Progress</strong>
           <div style="font-size:0.84rem;color:var(--text-muted);">
-            Flip every concept flashcard and solve all ${totalSteps} hands-on steps to complete this lab.
+            Flip flashcards and solve all ${totalSteps} hands-on ${lab.lab_type === 'code_playground' ? 'coding challenges' : 'steps'} to complete this lab.
           </div>
         </div>
-        <span class="chip ${activity.completionstate >= 1 ? 'chip-success' : 'chip-primary'}">
-          ${activity.completionstate >= 1 ? '✓ Lab Completed' : `${solvedCount} / ${totalSteps} steps solved`}
-        </span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="chip" style="background:#FEF3C7;color:#92400E;font-weight:700;">⚡ ${xpEarned} XP</span>
+          <span class="chip ${activity.completionstate >= 1 ? 'chip-success' : 'chip-primary'}">
+            ${activity.completionstate >= 1 ? '✓ Lab Completed' : `${solvedCount} / ${totalSteps} solved`}
+          </span>
+        </div>
       </div>
       <div class="progress-track">
         <div class="progress-fill" style="width:${pct}%;"></div>
@@ -636,8 +733,32 @@ function renderInteractiveBody(lab, activity) {
     ` : ''}
 
     <div class="card card-body">
-      <h3 style="margin:0 0 14px;">2. Hands-On Interactive Challenges</h3>
-      ${lab.steps.map((s) => `
+      <h3 style="margin:0 0 14px;">2. Hands-On Coding &amp; Interactive Challenges</h3>
+      ${lab.steps.map((s) => s.kind === 'code_challenge' ? `
+        <div class="lab-step-card coddy-step-card ${s.solved ? 'solved' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="coddy-lang-badge">${esc((s.language || 'code').toUpperCase())}</span>
+              <strong>${esc(s.title)}</strong>
+            </div>
+            <span class="chip ${s.solved ? 'chip-success' : ''}" id="step-status-${s.index}">${s.solved ? '✓ Solved' : 'Unsolved'}</span>
+          </div>
+          <p style="margin:0 0 10px;">${esc(s.prompt)}</p>
+
+          <form class="coddy-code-form" data-step-index="${s.index}">
+            <textarea class="coddy-editor" id="code-editor-${s.index}" spellcheck="false">${esc(s.starter_code || '')}</textarea>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm coddy-run-btn" type="submit">▶ Run &amp; Test Code</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-reset-code="${s.index}">↺ Reset</button>
+              ${s.hint ? `<button class="btn btn-secondary btn-sm" type="button" data-hint-btn="${s.index}">💡 Bugsy Hint</button>` : ''}
+              ${s.solution_code ? `<button class="btn btn-ghost btn-sm" type="button" data-sol-btn="${s.index}">👁 Show Solution</button>` : ''}
+            </div>
+            ${s.hint ? `<div class="lab-hint-box" id="hint-box-${s.index}" style="display:none;margin-top:10px;"><strong>Bugsy AI Hint:</strong> ${esc(s.hint)}</div>` : ''}
+            ${s.solution_code ? `<pre class="lab-code-box" id="sol-box-${s.index}" style="display:none;margin-top:10px;"><code>${esc(s.solution_code)}</code></pre>` : ''}
+            <div class="coddy-output-panel" id="code-output-${s.index}" style="display:none;"></div>
+          </form>
+        </div>
+      ` : `
         <div class="lab-step-card ${s.solved ? 'solved' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;">
             <strong>${esc(s.title)}</strong>

@@ -4,6 +4,7 @@ const { withTransaction } = require('../db/connection');
 const { canAccessCourse, canEditCourse } = require('../lib/auth');
 const { markCompletion } = require('../lib/courseBuilder');
 const { recordGrade } = require('../lib/gradebook');
+const { executeCodeChallenge } = require('../lib/codeRunner');
 const { readJsonBody, sendJson, sendError } = require('../lib/http');
 
 async function handleActivityRoutes(req, res, pathname, { db, user }) {
@@ -135,10 +136,17 @@ async function handleActivityRoutes(req, res, pathname, { db, user }) {
 
       const steps = rawSteps.map((s, idx) => ({
         index: idx,
+        kind: s.kind || 'mcq',
+        language: s.language || '',
+        fn_name: s.fn_name || '',
         title: s.title,
         prompt: s.prompt,
         code: s.code || '',
-        options: s.options,
+        starter_code: s.starter_code || '',
+        solution_code: s.solution_code || '',
+        tests: s.tests || [],
+        expected_rows: s.expected_rows || [],
+        options: s.options || [],
         hint: s.hint || '',
         solved: solvedSteps.includes(idx),
         explanation: solvedSteps.includes(idx) ? (s.explanation || '') : '',
@@ -264,6 +272,59 @@ async function handleActivityRoutes(req, res, pathname, { db, user }) {
     return sendJson(res, 200, {
       correct: isCorrect,
       explanation: isCorrect ? (step.explanation || 'Great job!') : 'Not quite — check the hint and try again!',
+      solvedSteps: [...solvedSet],
+      completedLab: solvedSet.size >= steps.length
+    });
+  }
+
+  const interactiveRunCodeMatch = pathname.match(/^\/api\/interactive\/(\d+)\/run-code$/);
+  if (req.method === 'POST' && interactiveRunCodeMatch) {
+    if (!user) return sendError(res, 401, 'Authentication required.');
+    const labId = Number(interactiveRunCodeMatch[1]);
+    const lab = db.prepare('SELECT * FROM mdl_interactive WHERE id = ?').get(labId);
+    if (!lab) return sendError(res, 404, 'Interactive lab not found.');
+    if (!canAccessCourse(db, user, lab.course)) return sendError(res, 403, 'Not enrolled.');
+
+    const body = await readJsonBody(req);
+    const stepIndex = Number(body.stepIndex);
+    const code = String(body.code || '');
+    const steps = JSON.parse(lab.steps_json || '[]');
+    const step = steps[stepIndex];
+    if (!step || step.kind !== 'code_challenge') {
+      return sendError(res, 400, 'Invalid coding challenge step index.');
+    }
+
+    const exec = executeCodeChallenge(step, code);
+    const existing = db.prepare(
+      'SELECT flipped_cards_json, solved_steps_json FROM mdl_interactive_state WHERE interactiveid = ? AND userid = ?'
+    ).get(labId, user.id);
+
+    const flipped = existing ? JSON.parse(existing.flipped_cards_json || '[]') : [];
+    const solvedSet = new Set(existing ? JSON.parse(existing.solved_steps_json || '[]') : []);
+
+    if (exec.allPassed) {
+      solvedSet.add(stepIndex);
+      db.prepare(`
+        INSERT INTO mdl_interactive_state (interactiveid, userid, flipped_cards_json, solved_steps_json, timemodified)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(interactiveid, userid) DO UPDATE SET
+          solved_steps_json = excluded.solved_steps_json,
+          timemodified = excluded.timemodified
+      `).run(labId, user.id, JSON.stringify(flipped), JSON.stringify([...solvedSet]), Date.now());
+
+      if (solvedSet.size >= steps.length) {
+        const cm = db.prepare(`
+          SELECT cm.id FROM mdl_course_modules cm
+          JOIN mdl_modules m ON m.id = cm.module
+          WHERE m.name = 'interactive' AND cm.instance = ?
+        `).get(labId);
+        if (cm) markCompletion(db, { cmId: cm.id, userid: user.id, state: 2 });
+      }
+    }
+
+    return sendJson(res, 200, {
+      ...exec,
+      explanation: exec.allPassed ? (step.explanation || 'All tests passed!') : '',
       solvedSteps: [...solvedSet],
       completedLab: solvedSet.size >= steps.length
     });

@@ -28,7 +28,7 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
   initSchema(db);
   const seedResult = seedDatabase(db);
   assert.equal(seedResult.seeded, true);
-  assert.equal(seedResult.courses, 14);
+  assert.equal(seedResult.courses, 17);
 
   const server = createServer(db);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -40,14 +40,14 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     db.close();
   });
 
-  await t.test('Catalog exposes 14 seeded all-domain courses and 9 categories', async () => {
+  await t.test('Catalog exposes 17 seeded all-domain courses (including 3 Coddy tracks) and 9 categories', async () => {
     const catRes = await request(baseUrl, '/api/categories');
     assert.equal(catRes.status, 200);
     assert.equal(catRes.data.categories.length, 9);
 
     const courseRes = await request(baseUrl, '/api/courses');
     assert.equal(courseRes.status, 200);
-    assert.equal(courseRes.data.courses.length, 14);
+    assert.equal(courseRes.data.courses.length, 17);
 
     let totalTopicQuizzes = 0;
     let totalInteractiveLabs = 0;
@@ -62,8 +62,8 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
         totalInteractiveLabs += sec.modules.filter((m) => m.modname === 'interactive').length;
       }
     }
-    assert.equal(totalTopicQuizzes, 42);
-    assert.equal(totalInteractiveLabs, 42);
+    assert.equal(totalTopicQuizzes, 51);
+    assert.equal(totalInteractiveLabs, 51);
   });
 
   await t.test('Student login, self-enrolment, quiz auto-grading, and gradebook sync', async () => {
@@ -209,7 +209,7 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_grade_items'));
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_live_sessions'));
     assert.ok(inspector.data.tables.some((tbl) => tbl.name === 'mdl_marketing_campaigns'));
-    assert.equal(inspector.data.rows.length, 14);
+    assert.equal(inspector.data.rows.length, 17);
   });
 
   await t.test('Any individual can create courses, aggregate content, render video slides, book 1-on-1 live classes & generate IG campaigns', async () => {
@@ -445,5 +445,88 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     assert.equal(wildSb.data.scenes[0].visual_type, 'animal_lion');
     assert.equal(wildSb.data.scenes[1].visual_type, 'animal_elephant');
     assert.equal(wildSb.data.scenes[2].visual_type, 'animal_ocean_fish');
+  });
+
+  await t.test('Coddy tracks execute live Python, JavaScript, and SQL coding challenges and persist progress', async () => {
+    const login = await request(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'alex.student', password: 'Learn@2026' }
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.cookie;
+
+    const coursesRes = await request(baseUrl, '/api/courses', { cookie });
+    const py = coursesRes.data.courses.find((c) => c.shortname === 'PY101');
+    const js = coursesRes.data.courses.find((c) => c.shortname === 'JS102');
+    const sql = coursesRes.data.courses.find((c) => c.shortname === 'SQL105');
+    assert.ok(py && js && sql, 'PY101, JS102, and SQL105 Coddy courses should exist');
+
+    // 1. Run Python coding challenge inside PY101 Topic 1 lab
+    const pyDetail = await request(baseUrl, `/api/courses/${py.id}`, { cookie });
+    const pyLabCm = pyDetail.data.sections.find((s) => s.section === 1).modules.find((m) => m.modname === 'interactive');
+    const pyAct = await request(baseUrl, `/api/activities/${pyLabCm.cmId}`, { cookie });
+    assert.equal(pyAct.status, 200);
+    assert.equal(pyAct.data.data.steps[0].kind, 'code_challenge');
+
+    const pyRun = await request(baseUrl, `/api/interactive/${pyAct.data.data.id}/run-code`, {
+      method: 'POST',
+      body: {
+        stepIndex: 0,
+        code: 'def sum_evens(nums):\n    total = 0\n    for n in nums:\n        if n % 2 == 0:\n            total = total + n\n    return total'
+      },
+      cookie
+    });
+    assert.equal(pyRun.status, 200);
+    assert.equal(pyRun.data.allPassed, true);
+
+    // Verify Topic 2 vowel challenge with `ch in "aeiou"`
+    const pySec2LabCm = pyDetail.data.sections.find((s) => s.section === 2).modules.find((m) => m.modname === 'interactive');
+    const pySec2Act = await request(baseUrl, `/api/activities/${pySec2LabCm.cmId}`, { cookie });
+    const pyVowelRun = await request(baseUrl, `/api/interactive/${pySec2Act.data.data.id}/run-code`, {
+      method: 'POST',
+      body: {
+        stepIndex: 0,
+        code: 'def count_vowels(text):\n    count = 0\n    for ch in text.lower():\n        if ch in "aeiou":\n            count = count + 1\n    return count'
+      },
+      cookie
+    });
+    assert.equal(pyVowelRun.status, 200);
+    assert.equal(pyVowelRun.data.allPassed, true);
+
+    // 2. Enrol & run JavaScript coding challenge in JS102
+    await request(baseUrl, `/api/courses/${js.id}/enrol`, { method: 'POST', body: {}, cookie });
+    const jsDetail = await request(baseUrl, `/api/courses/${js.id}`, { cookie });
+    const jsLabCm = jsDetail.data.sections.find((s) => s.section === 1).modules.find((m) => m.modname === 'interactive');
+    const jsAct = await request(baseUrl, `/api/activities/${jsLabCm.cmId}`, { cookie });
+
+    const jsRun = await request(baseUrl, `/api/interactive/${jsAct.data.data.id}/run-code`, {
+      method: 'POST',
+      body: {
+        stepIndex: 0,
+        code: 'function filterActiveNames(users) { return users.filter((u) => u.active).map((u) => u.name); }'
+      },
+      cookie
+    });
+    assert.equal(jsRun.status, 200);
+    assert.equal(jsRun.data.allPassed, true);
+
+    // 3. Enrol & run live in-memory SQL query challenge in SQL105
+    await request(baseUrl, `/api/courses/${sql.id}/enrol`, { method: 'POST', body: {}, cookie });
+    const sqlDetail = await request(baseUrl, `/api/courses/${sql.id}`, { cookie });
+    const sqlLabCm = sqlDetail.data.sections.find((s) => s.section === 1).modules.find((m) => m.modname === 'interactive');
+    const sqlAct = await request(baseUrl, `/api/activities/${sqlLabCm.cmId}`, { cookie });
+
+    const sqlRun = await request(baseUrl, `/api/interactive/${sqlAct.data.data.id}/run-code`, {
+      method: 'POST',
+      body: {
+        stepIndex: 0,
+        code: "SELECT name, score FROM learners WHERE country = 'India' AND score >= 85 ORDER BY score DESC;"
+      },
+      cookie
+    });
+    assert.equal(sqlRun.status, 200);
+    assert.equal(sqlRun.data.allPassed, true);
+    assert.equal(sqlRun.data.completedLab, true);
+    assert.equal(sqlRun.data.rows.length, 2);
   });
 });

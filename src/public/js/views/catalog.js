@@ -303,7 +303,8 @@ export async function renderCatalogView(container) {
         </div>
 
         <div class="category-pills">
-          <button class="cat-pill ${activeCategory === 0 ? 'active' : ''}" data-cat="0">All Categories</button>
+          <button class="cat-pill ${activeCategory === 0 && search !== 'Coddy Track' ? 'active' : ''}" data-cat="0">All Categories</button>
+          <button class="cat-pill ${search === 'Coddy Track' ? 'active' : ''}" id="coddy-filter-pill">💻 Coddy Coding Tracks (3)</button>
           ${categories.map((c) => `
             <button class="cat-pill ${activeCategory === c.id ? 'active' : ''}" data-cat="${c.id}">
               ${esc(c.name)} (${c.course_count})
@@ -540,9 +541,20 @@ export async function renderCatalogView(container) {
     container.querySelectorAll('[data-cat]').forEach((btn) => {
       btn.onclick = () => {
         activeCategory = Number(btn.dataset.cat);
+        if (search === 'Coddy Track') search = '';
         loadAndDraw();
       };
     });
+
+    const coddyPill = container.querySelector('#coddy-filter-pill');
+    if (coddyPill) {
+      coddyPill.onclick = () => {
+        activeCategory = 0;
+        search = 'Coddy Track';
+        store.catalogSearch = 'Coddy Track';
+        loadAndDraw();
+      };
+    }
 
     const searchInput = container.querySelector('#catalog-search');
     let timer;
