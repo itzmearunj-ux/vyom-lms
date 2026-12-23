@@ -595,7 +595,8 @@ test('Moodle LMS end-to-end architecture & inbuilt SQLite DB tests', async (t) =
     });
     assert.equal(pgExport.status, 200);
     const pgSql = await pgExport.text();
-    assert.ok(pgSql.includes('CREATE TABLE IF NOT EXISTS "mdl_course"'));
-    assert.ok(pgSql.includes('INSERT INTO "mdl_activity_drafts"') || pgSql.includes('CREATE TABLE IF NOT EXISTS "mdl_activity_drafts"'));
+    assert.ok(pgSql.includes('CREATE TABLE IF NOT EXISTS mdl_course'));
+    assert.ok(pgSql.includes('ALTER TABLE public."mdl_course" ENABLE ROW LEVEL SECURITY;'));
+    assert.ok(pgSql.includes('INSERT INTO public."mdl_activity_drafts"') || pgSql.includes('CREATE TABLE IF NOT EXISTS mdl_activity_drafts'));
   });
 });
