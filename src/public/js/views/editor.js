@@ -3,7 +3,7 @@ import { store } from '../state.js';
 import { esc, toast } from '../components.js';
 
 const STARTER_SAMPLES = {
-  python: `# VYOM Online Python Editor (Technology & JEE Solvers)\ndef fibonacci(n):\n    a, b = 0, 1\n    out = []\n    for _ in range(n):\n        out.append(a)\n        a, b = b, a + b\n    return out\n\nprint("Fibonacci(7):", fibonacci(7))\n`,
+  python: `# VYOM Online Python Editor (Technology & JEE Solvers)\ndef fibonacci(n):\n    a = 0\n    b = 1\n    out = []\n    for _ in range(n):\n        out.append(a)\n        nxt = a + b\n        a = b\n        b = nxt\n    return out\n\nprint("Fibonacci(7):", fibonacci(7))\n`,
   javascript: `// VYOM Online JavaScript Editor\nconst nums = [10, 25, 40, 55];\nconst squared = nums.map((x) => x * x);\nconsole.log("Squared:", squared);\n`,
   sql: `-- Live SQLite Playground (tables: learners, experiments)\nSELECT name, track, grade_level, score\nFROM learners\nWHERE score >= 90\nORDER BY score DESC;\n`,
   web: `<!DOCTYPE html>

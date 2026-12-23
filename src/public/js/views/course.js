@@ -238,6 +238,11 @@ export async function renderCourseView(container, courseId, initialTab = 'course
       btn.onclick = () => openAddActivityModal(courseId, Number(btn.dataset.addActSec), draw);
     });
 
+    const addSecBtn = container.querySelector('#add-section-btn');
+    if (addSecBtn) {
+      addSecBtn.onclick = () => openAddSectionModal(courseId, draw);
+    }
+
     container.querySelectorAll('[data-mod-filter]').forEach((btn) => {
       btn.onclick = () => {
         modFilter = btn.dataset.modFilter;
@@ -269,13 +274,7 @@ function renderCourseSectionsTab(course, sections, canViewContent, editMode, mod
     { id: 'assign', label: '📝 Assignments' }
   ];
 
-  const addSecBtn = container.querySelector('#add-section-btn');
-    if (addSecBtn) {
-      addSecBtn.onclick = () => openAddSectionModal(courseId, draw);
-    }
-
-    const headerBanner = '';
-    const animCardHtml = (course.animation && Array.isArray(course.animation.storyboard) && course.animation.storyboard.length > 0) ? `
+  const animCardHtml = (course.animation && Array.isArray(course.animation.storyboard) && course.animation.storyboard.length > 0) ? `
       <div class="card card-body" style="margin-bottom:18px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <div>
