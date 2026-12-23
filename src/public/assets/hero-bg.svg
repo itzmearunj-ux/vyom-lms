@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="midnightBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111B35" />
+      <stop offset="55%" stop-color="#1B2A4E" />
+      <stop offset="100%" stop-color="#243B65" />
+    </linearGradient>
+    <radialGradient id="tealAura" cx="85%" cy="20%" r="42%">
+      <stop offset="0%" stop-color="#16B8A6" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#16B8A6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="violetAura" cx="18%" cy="78%" r="45%">
+      <stop offset="0%" stop-color="#635BDA" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#635BDA" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="goldAura" cx="62%" cy="68%" r="36%">
+      <stop offset="0%" stop-color="#F2B84B" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#F2B84B" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="meshGrid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#94a3b8" stroke-opacity="0.06" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#midnightBase)" />
+  <rect width="1600" height="900" fill="url(#meshGrid)" />
+  <rect width="1600" height="900" fill="url(#tealAura)" />
+  <rect width="1600" height="900" fill="url(#violetAura)" />
+  <rect width="1600" height="900" fill="url(#goldAura)" />
+
+  <!-- Connected Network Nodes -->
+  <g stroke="#16B8A6" stroke-opacity="0.28" stroke-width="1.5">
+    <line x1="980" y1="160" x2="1190" y2="290" />
+    <line x1="1190" y1="290" x2="1420" y2="190" />
+    <line x1="1190" y1="290" x2="1320" y2="510" />
+    <line x1="1320" y1="510" x2="1060" y2="560" />
+    <line x1="1060" y1="560" x2="980" y2="160" />
+    <line x1="1420" y1="190" x2="1510" y2="430" />
+    <line x1="1320" y1="510" x2="1510" y2="430" />
+  </g>
+  <g stroke="#F2B84B" stroke-opacity="0.24" stroke-width="1.2">
+    <line x1="880" y1="360" x2="1190" y2="290" />
+    <line x1="880" y1="360" x2="1060" y2="560" />
+    <line x1="1190" y1="290" x2="1280" y2="110" />
+  </g>
+
+  <circle cx="980" cy="160" r="7" fill="#16B8A6" fill-opacity="0.75" />
+  <circle cx="1190" cy="290" r="10" fill="#F2B84B" fill-opacity="0.85" />
+  <circle cx="1420" cy="190" r="6" fill="#16B8A6" fill-opacity="0.7" />
+  <circle cx="1320" cy="510" r="8" fill="#635BDA" fill-opacity="0.8" />
+  <circle cx="1060" cy="560" r="6" fill="#F2B84B" fill-opacity="0.7" />
+  <circle cx="1510" cy="430" r="7" fill="#16B8A6" fill-opacity="0.65" />
+  <circle cx="880" cy="360" r="5" fill="#ffffff" fill-opacity="0.55" />
+  <circle cx="1280" cy="110" r="5" fill="#F2B84B" fill-opacity="0.6" />
+</svg>

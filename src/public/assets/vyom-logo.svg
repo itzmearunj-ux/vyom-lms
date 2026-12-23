@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 56" width="240" height="56">
+  <defs>
+    <linearGradient id="vyomArcLight" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#16B8A6"/>
+      <stop offset="55%" stop-color="#4799E8"/>
+      <stop offset="100%" stop-color="#635BDA"/>
+    </linearGradient>
+    <linearGradient id="vyomWordLight" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#111B35"/>
+      <stop offset="100%" stop-color="#1E3158"/>
+    </linearGradient>
+  </defs>
+  <!-- Sweeping orbital swoosh + sparkle -->
+  <path d="M12 18 Q54 -2 104 14 Q62 7 18 23 Z" fill="url(#vyomArcLight)"/>
+  <path d="M88 4 L90.8 10.2 L97 13 L90.8 15.8 L88 22 L85.2 15.8 L79 13 L85.2 10.2 Z" fill="#635BDA">
+    <animateTransform attributeName="transform" type="scale" values="1;1.18;1" additive="sum" dur="2.8s" repeatCount="indefinite"/>
+  </path>
+  <text x="12" y="38" font-family="Space Grotesk, Sora, Segoe UI, sans-serif" font-size="27" font-weight="800" letter-spacing="1.8" fill="url(#vyomWordLight)">VYOM</text>
+  <text x="12" y="51" font-family="DM Sans, Segoe UI, sans-serif" font-size="7.4" font-weight="700" letter-spacing="1.45" fill="#475569">THE INFINITE LEARNING UNIVERSE</text>
+</svg>

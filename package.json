@@ -1,0 +1,21 @@
+{
+  "name": "vyom-lms",
+  "version": "1.0.0",
+  "description": "VYOM — The Infinite Learning Universe: Moodle-architecture LMS, Course Aggregator, Live Classes, Animation Video Studio & AI Course Concierge",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "lms",
+    "moodle",
+    "e-learning",
+    "sqlite",
+    "nodejs"
+  ],
+  "license": "MIT"
+}
